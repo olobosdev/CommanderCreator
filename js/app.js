@@ -345,7 +345,7 @@ const markHTML = (c) => (c.q === 1
 const alsoHTML = (c) => { const l = !isBasic(c.card) && elsewhere[c.o]; return l ? `<span class="also">También en ${esc(l.map((x) => x.name).join(', '))}</span>` : ''; };
 const faceOf = (c) => (c.card.b && flipped.has(c.cid) ? 'back' : 'front');
 const shortName = (c) => (faceOf(c) === 'back' ? c.n.split(' // ')[1] : frontName(c.n));
-const FLIP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2.5 3"/><path d="M8.5 6.5 3 17.5h5.5z" fill="currentColor"/><path d="M15.5 6.5 21 17.5h-5.5z"/></svg>';
+const FLIP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14.2-4.4L20.5 9"/><path d="M20.5 3.5V9H15"/><path d="M20 13a8 8 0 0 1-14.2 4.4L3.5 15"/><path d="M3.5 20.5V15H9"/></svg>';
 const flipLabel = (c) => (faceOf(c) === 'back' ? 'Ver el frente' : 'Ver el reverso');
 const flipBtn = (cl, c) => `<button class="${cl}" type="button" data-act="flip" aria-label="${flipLabel(c)}" title="${flipLabel(c)}">${FLIP_ICON}</button>`;
 /** Gira la carta en 3D: a mitad de giro, cuando queda de canto, cambia la imagen. */
