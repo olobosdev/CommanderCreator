@@ -237,6 +237,7 @@ export function priceOf(card, foil, rows = {}, cheap = {}) {
 /* =========================================================
    Mazos
    deck = { id, name, cmd:[cid], created, t, del?, cards:{ cid: { sid, o, n, q, foil, sec, h, i, t, del? } } }
+   faces:{ cid | 'cover:'+cid: { v, t } } = cara visible (1 = reverso) de la carta y de la portada, por separado
    h = copias que tengo · t = hora del último cambio (para fusionar dispositivos)
    ========================================================= */
 export function buildCards(resolved, prev = {}, now = Date.now()) {
@@ -268,7 +269,12 @@ export function mergeState(a, b) {
     const cards = { ...l.cards };
     for (const [cid, c] of Object.entries(r.cards || {})) if (!cards[cid] || (c.t || 0) > (cards[cid].t || 0)) cards[cid] = c;
     decks[id] = { ...newer, cards };
-    if (newer.del) decks[id].cards = {};
+    if (l.faces || r.faces) {
+      const faces = { ...l.faces };
+      for (const [k, f] of Object.entries(r.faces || {})) if (!faces[k] || (f.t || 0) > (faces[k].t || 0)) faces[k] = f;
+      decks[id].faces = faces;
+    }
+    if (newer.del) { decks[id].cards = {}; delete decks[id].faces; }
   }
   return { v: 1, decks };
 }

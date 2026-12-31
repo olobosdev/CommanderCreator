@@ -134,7 +134,17 @@ function totals(list) {
   return t;
 }
 const cmdCards = (deck) => (deck.cmd || []).map((cid) => deck.cards[cid]).filter((c) => c && !c.del).map((c) => db[c.sid] || { id: c.sid, n: c.n, ci: [], k: {} });
-const artHTML = (deck) => { const l = cmdCards(deck); const s = l.length ? l : live(deck).slice(0, 1).map((c) => ({ id: c.sid })); return `<div class="art">${s.map((c) => `<img src="${img(c.id, 'art_crop')}" alt="" loading="lazy">`).join('')}</div>`; };
+/** Cara visible guardada en el mazo. key = cid (carta) o 'cover:'+cid (portada, independiente). */
+const isBack = (deck, key) => !!deck?.faces?.[key]?.v;
+function setFace(deck, key, v) { (deck.faces ||= {})[key] = { v: v ? 1 : 0, t: Date.now() }; save(); }
+function artHTML(deck, controls) {
+  const cids = (deck.cmd || []).filter((cid) => deck.cards[cid] && !deck.cards[cid].del);
+  const list = cids.length ? cids : live(deck).slice(0, 1).map((c) => c.cid);
+  return `<div class="art">${list.map((cid) => {
+    const c = db[deck.cards[cid].sid] || { id: deck.cards[cid].sid }, back = c.b && isBack(deck, 'cover:' + cid);
+    return `<div class="cover" data-cover="${esc(cid)}"><img src="${img(c.id, 'art_crop', back ? 'back' : 'front')}" alt="" loading="lazy">${controls && c.b ? flipBtn(back) : ''}</div>`;
+  }).join('')}</div>`;
+}
 const pipsHTML = (deck) => { const l = cmdCards(deck); if (!l.length) return ''; const ci = identity(l); return `<span class="pips" aria-label="Identidad de color">${(ci.length ? ci : ['C']).map((c) => `<span class="pip ${c}">${c}</span>`).join('')}</span>`; };
 
 /* =========================================================
@@ -252,6 +262,7 @@ function renderNew(deckId) {
       const id = deck?.id || (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 12);
       const t = Date.now();
       state.decks[id] = { id, name: cur.name.trim() || 'Mazo sin nombre', cmd: cur.sel, created: deck?.created || t, t, cards };
+      if (deck?.faces) state.decks[id].faces = deck.faces;
       save(); go(`#/mazo/${id}`);
     };
     reveal();
@@ -265,14 +276,14 @@ function renderNew(deckId) {
 const GROUPS = [['commander', 'Comandante'], ['creature', 'Criaturas'], ['planeswalker', 'Planeswalkers'], ['instant', 'Instantáneos'], ['sorcery', 'Conjuros'],
   ['artifact', 'Artefactos'], ['enchantment', 'Encantamientos'], ['battle', 'Batallas'], ['land', 'Tierras'], ['other', 'Otras'], ['side', 'Banquillo']];
 const COLOR = { W: 'Blanco', U: 'Azul', B: 'Negro', R: 'Rojo', G: 'Verde', C: 'Incoloro' };
-let deckId = null, elsewhere = {}, filters, flipped = new Set();
+let deckId = null, elsewhere = {}, filters;
 const curDeck = () => state.decks[deckId];
 const groupOf = (deck, c) => ((deck.cmd || []).includes(c.cid) ? 'commander' : c.sec === 'side' ? 'side' : typeOf(c.card));
 
 async function openDeck(id) {
   const deck = state.decks[id];
   if (!deck || deck.del) return go('#/');
-  if (deckId !== id) { filters = { q: '', st: 'all', type: 'all', colors: new Set(), sort: 'type' }; flipped = new Set(); }
+  if (deckId !== id) { filters = { q: '', st: 'all', type: 'all', colors: new Set(), sort: 'type' }; }
   deckId = id; document.title = `${deck.name} · CommanderCreator`;
   renderDeck();
   try { if (await ensureCards(deck) && deckId === id) renderDeck(); } catch { toast('Sin conexión con Scryfall: se muestran los datos guardados.'); }
@@ -297,7 +308,7 @@ function renderDeck() {
   const cols = [...identity(cmd.length ? cmd : list.map((c) => c.card)), 'C'];
   filters.colors.forEach((c) => { if (!cols.includes(c)) filters.colors.delete(c); });
   view.innerHTML = `${all.length > 1 ? `<label class="switch"><span>Mazo</span><select class="field" id="deckSel">${all.map((d) => `<option value="${esc(d.id)}" ${d.id === deckId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : ''}
-    <section class="hero">${artHTML(deck)}<div class="in"><div><h1>${esc(deck.name)}</h1>${names && names !== deck.name ? `<p class="hint">${esc(names)}</p>` : ''}</div>
+    <section class="hero">${artHTML(deck, true)}<div class="in"><div><h1>${esc(deck.name)}</h1>${names && names !== deck.name ? `<p class="hint">${esc(names)}</p>` : ''}</div>
       <div>${pipsHTML(deck)}</div><div id="sum"></div>
       <div class="row"><button class="btn primary" id="saveBtn" type="button">Guardar</button><button class="btn" id="expBtn" type="button">Exportar</button><button class="btn" id="editBtn" type="button">Editar</button><a class="btn" href="#/lista/${deck.id}">Actualizar lista</a></div><p class="hint" id="savedInfo" role="status"></p></div></section>
     <div id="checks"></div>
@@ -347,31 +358,35 @@ const markHTML = (c) => (c.q === 1
   ? `<button class="mark" type="button" data-act="toggle" aria-pressed="${c.h > 0}">${c.h ? '✓ Owned' : 'Not Owned'}</button>`
   : `<div class="count"><button type="button" data-act="minus" aria-label="Quitar una" ${c.h ? '' : 'disabled'}>−</button><button type="button" data-act="toggle" aria-label="${c.h} de ${c.q}. Marcar o desmarcar todas">${c.h} de ${c.q}</button><button type="button" data-act="plus" aria-label="Agregar una" ${c.h < c.q ? '' : 'disabled'}>+</button></div>`);
 const alsoHTML = (c) => { const l = !isBasic(c.card) && elsewhere[c.o]; return l ? `<span class="also">También en ${esc(l.map((x) => x.name).join(', '))}</span>` : ''; };
-const faceOf = (c) => (c.card.b && flipped.has(c.cid) ? 'back' : 'front');
+const faceOf = (c) => (c.card.b && isBack(curDeck(), c.cid) ? 'back' : 'front');
 const shortName = (c) => (faceOf(c) === 'back' ? c.n.split(' // ')[1] : frontName(c.n));
 const FLIP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 0 1 14.2-4.4L20.5 9"/><path d="M20.5 3.5V9H15"/><path d="M20 13a8 8 0 0 1-14.2 4.4L3.5 15"/><path d="M3.5 20.5V15H9"/></svg>';
-const flipLabel = (c) => (faceOf(c) === 'back' ? 'Ver el frente' : 'Ver el reverso');
-const flipBtn = (cl, c) => `<button class="${cl}" type="button" data-act="flip" aria-label="${flipLabel(c)}" title="${flipLabel(c)}">${FLIP_ICON}</button>`;
-/** Gira la carta en 3D: a mitad de giro, cuando queda de canto, cambia la imagen. */
+const flipLabel = (back) => (back ? 'Ver el frente' : 'Ver el reverso');
+const flipBtn = (back, cl = 'flip') => `<button class="${cl}" type="button" data-act="flip" aria-label="${flipLabel(back)}" title="${flipLabel(back)}">${FLIP_ICON}</button>`;
+/** Gira una imagen en 3D: a mitad de giro, cuando queda de canto, cambia de cara. */
 const turning = new Set();
-async function flipCard(cid, root) {
-  const pic = $('img', root); if (!pic || turning.has(cid)) return;
-  turning.add(cid);
-  flipped.has(cid) ? flipped.delete(cid) : flipped.add(cid);
-  const c = itemOf(cid), big = pic.classList.contains('big'), src = img(c.card.id, big ? 'large' : 'normal', faceOf(c));
+async function flipFace(key, root, card, size, onSwap) {
+  const pic = $('img', root); if (!pic || turning.has(key)) return;
+  turning.add(key);
+  const back = !isBack(curDeck(), key), src = img(card.id, size, back ? 'back' : 'front');
+  setFace(curDeck(), key, back);
   const pre = new Image(); pre.src = src;
   await Promise.race([pre.decode().catch(() => {}), wait(1500)]);
-  const p = 'perspective(900px) ', back = faceOf(c) === 'back', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const p = 'perspective(900px) ', still = calm();
   const turn = (from, to, easing) => (still ? null : pic.animate([{ transform: `${p}rotateY(${from}deg)` }, { transform: `${p}rotateY(${to}deg)` }], { duration: 230, easing, fill: 'forwards' }).finished.catch(() => {}));
   const box = pic.closest('.pic, .frame'); box?.classList.add('turning');
   await turn(0, back ? 90 : -90, 'ease-in');
-  pic.src = src; pic.alt = shortName(c);
-  const h = $('h3', root); if (h) h.textContent = shortName(c);
-  const b = $('[data-act=flip]', root); if (b) { b.title = flipLabel(c); b.setAttribute('aria-label', flipLabel(c)); }
+  pic.src = src; onSwap?.(pic);
+  const b = $('[data-act=flip]', root); if (b) { b.title = flipLabel(back); b.setAttribute('aria-label', flipLabel(back)); }
   await turn(back ? -90 : 90, 0, 'ease-out');
-  pic.getAnimations().forEach((a) => a.cancel()); box?.classList.remove('turning');
-  turning.delete(cid);
+  pic.getAnimations().forEach((x) => x.cancel()); box?.classList.remove('turning');
+  turning.delete(key);
 }
+function flipCard(cid, root) {
+  const c = itemOf(cid);
+  return flipFace(cid, root, c.card, root.closest('#zoom') ? 'large' : 'normal', (pic) => { pic.alt = shortName(c); const h = $('h3', root); if (h) h.textContent = shortName(c); });
+}
+function flipCover(root) { const cid = root.dataset.cover; return flipFace('cover:' + cid, root, itemOf(cid).card, 'art_crop'); }
 const foilHTML = (c) => (isFoil(c.card, c.foil) ? '<i class="foil" aria-hidden="true"></i>' : '');
 function cardHTML(c) {
   if (ui.view === 'list') {
@@ -379,7 +394,7 @@ function cardHTML(c) {
       <div><button class="nm" type="button" data-act="zoom">${c.q > 1 ? c.q + ' ' : ''}${esc(frontName(c.n))}</button><button class="ver" type="button" data-act="version">${esc(verText(c))}</button> ${alsoHTML(c)}</div>${priceHTML(price(c.card, c.foil))}</div>`;
   }
   return `<article class="card ${cls(c)}" data-cid="${esc(c.cid)}"><div class="pic"><button type="button" data-act="zoom" aria-label="Ampliar ${esc(c.n)}"><img src="${img(c.card.id, 'normal', faceOf(c))}" alt="${esc(shortName(c))}" loading="lazy"></button>
-      ${foilHTML(c)}${c.q > 1 ? `<span class="tag">×${c.q}</span>` : ''}${c.card.b ? flipBtn('flip', c) : ''}</div>
+      ${foilHTML(c)}${c.q > 1 ? `<span class="tag">×${c.q}</span>` : ''}${c.card.b ? flipBtn(faceOf(c) === 'back') : ''}</div>
     <div class="info"><h3>${esc(shortName(c))}</h3><div><button class="ver" type="button" data-act="version" title="${esc(c.card.sn)}: cambiar versión">${esc(verText(c))}</button></div>${priceHTML(price(c.card, c.foil), c.q)}${alsoHTML(c)}${markHTML(c)}</div></article>`;
 }
 function groupCount(list) { const h = list.reduce((s, c) => s + c.h, 0), q = list.reduce((s, c) => s + c.q, 0); return `${h} de ${q}`; }
@@ -433,6 +448,8 @@ view.addEventListener('click', (e) => {
     else mark(cid, act);
     return;
   }
+  const cover = e.target.closest('[data-cover]');
+  if (a && cover) return flipCover(cover);
   const b = e.target.closest('button'); if (!b) return;
   if (b.id === 'saveBtn') saveNow(b);
   else if (b.id === 'expBtn') openExport();
@@ -453,7 +470,7 @@ function drawZoom() {
   $('#zoomBody').innerHTML = `<div class="in ${cls(c)}" data-cid="${esc(c.cid)}"><div class="frame"><img class="big" src="${img(c.card.id, 'large', faceOf(c))}" alt="${esc(shortName(c))}">${foilHTML(c)}</div>
     <div class="row"><div class="grow"><b>${esc(c.n)}</b><div class="hint">${esc(c.card.sn)} · ${esc(verText(c))}</div></div>${priceHTML(p, c.q)}</div>
     ${alsoHTML(c)}${markHTML(c)}
-    <div class="row">${c.card.b ? flipBtn('btn icon', c) : ''}<button class="btn" type="button" data-act="version">Cambiar versión</button><button class="btn push" type="button" data-act="close">Cerrar</button></div>
+    <div class="row">${c.card.b ? flipBtn(faceOf(c) === 'back', 'btn icon') : ''}<button class="btn" type="button" data-act="version">Cambiar versión</button><button class="btn push" type="button" data-act="close">Cerrar</button></div>
     <div class="links"><a href="${esc(ck)}" target="_blank" rel="noopener">Card Kingdom</a><a href="https://moxfield.com/search?q=${q}" target="_blank" rel="noopener">Moxfield</a><a href="https://scryfall.com/card/${esc(c.card.s)}/${encodeURIComponent(c.card.num)}" target="_blank" rel="noopener">Scryfall</a></div></div>`;
 }
 function openZoom(cid) { zoomCid = cid; drawZoom(); $('#zoom').showModal(); }

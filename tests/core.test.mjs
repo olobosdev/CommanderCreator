@@ -78,3 +78,10 @@ test('búsqueda: corrige promos, nombres cambiados y ediciones inexistentes', as
   assert.deepEqual(r.resolved.map((x) => x.card.id), ['1', '3']);
   assert.equal(r.missing[0].name, 'No Existe'); assert.match(r.notes[0], /ABC 7, usé CMM 217/);
 });
+test('la cara visible se fusiona por separado de las marcas', () => {
+  const L = { decks: { d: { id: 'd', t: 1, cards: { x: { h: 1, t: 9 } }, faces: { x: { v: 1, t: 2 } } } } };
+  const R = { decks: { d: { id: 'd', t: 1, cards: { x: { h: 0, t: 3 } }, faces: { x: { v: 0, t: 5 }, 'cover:x': { v: 1, t: 4 } } } } };
+  const m = C.mergeState(L, R).decks.d;
+  assert.deepEqual([m.cards.x.h, m.faces.x.v, m.faces['cover:x'].v], [1, 0, 1]);
+  assert.ok(!('faces' in C.mergeState({ decks: { d: { id: 'd', cards: {} } } }, { decks: { d: { id: 'd', cards: {} } } }).decks.d));
+});
