@@ -264,6 +264,7 @@ function renderNew(deckId) {
    ========================================================= */
 const GROUPS = [['commander', 'Comandante'], ['creature', 'Criaturas'], ['planeswalker', 'Planeswalkers'], ['instant', 'Instantáneos'], ['sorcery', 'Conjuros'],
   ['artifact', 'Artefactos'], ['enchantment', 'Encantamientos'], ['battle', 'Batallas'], ['land', 'Tierras'], ['other', 'Otras'], ['side', 'Banquillo']];
+const COLOR = { W: 'Blanco', U: 'Azul', B: 'Negro', R: 'Rojo', G: 'Verde', C: 'Incoloro' };
 let deckId = null, elsewhere = {}, filters, flipped = new Set();
 const curDeck = () => state.decks[deckId];
 const groupOf = (deck, c) => ((deck.cmd || []).includes(c.cid) ? 'commander' : c.sec === 'side' ? 'side' : typeOf(c.card));
@@ -291,7 +292,10 @@ function renderDeck() {
   elsewhere = ownedElsewhere(state, deckId);
   const list = items(deck), names = cmdCards(deck).map((c) => frontName(c.n)).join(' y ');
   const types = GROUPS.filter(([k]) => list.some((c) => groupOf(deck, c) === k));
-  const all = decksLive();
+  const all = decksLive(), cmd = cmdCards(deck);
+  // Filtro de color: la identidad del comandante (o los colores de las cartas si no hay) más incoloro
+  const cols = [...identity(cmd.length ? cmd : list.map((c) => c.card)), 'C'];
+  filters.colors.forEach((c) => { if (!cols.includes(c)) filters.colors.delete(c); });
   view.innerHTML = `${all.length > 1 ? `<label class="switch"><span>Mazo</span><select class="field" id="deckSel">${all.map((d) => `<option value="${esc(d.id)}" ${d.id === deckId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : ''}
     <section class="hero">${artHTML(deck)}<div class="in"><div><h1>${esc(deck.name)}</h1>${names && names !== deck.name ? `<p class="hint">${esc(names)}</p>` : ''}</div>
       <div>${pipsHTML(deck)}</div><div id="sum"></div>
@@ -303,7 +307,7 @@ function renderDeck() {
         <div class="seg" id="fView"><button type="button" data-v="grid">Imágenes</button><button type="button" data-v="list">Lista</button></div>
         <select class="field" id="fType" aria-label="Tipo"><option value="all">Todos los tipos</option>${types.map(([k, n]) => `<option value="${k}" ${filters.type === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <select class="field" id="fSort" aria-label="Ordenar">${[['type', 'Agrupar por tipo'], ['name', 'Nombre'], ['desc', 'Precio: mayor a menor'], ['asc', 'Precio: menor a mayor'], ['cmc', 'Valor de maná']].map(([k, n]) => `<option value="${k}" ${filters.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div class="row" id="fCol">${['W', 'U', 'B', 'R', 'G', 'C'].map((c, i) => `<button type="button" class="pip ${c}" data-c="${c}" aria-pressed="${filters.colors.has(c)}" aria-label="${['Blanco', 'Azul', 'Negro', 'Rojo', 'Verde', 'Incoloro'][i]}">${c}</button>`).join('')}<span class="hint push" id="shown"></span></div>
+      <div class="row" id="fCol">${cols.map((c) => `<button type="button" class="pip ${c}" data-c="${c}" aria-pressed="${filters.colors.has(c)}" aria-label="${COLOR[c]}">${c}</button>`).join('')}<span class="hint push" id="shown"></span></div>
     </section><div id="cards"></div>`;
   press($('#fSt'), filters.st); press($('#fView'), ui.view);
   drawSum(); drawChecks(list); drawCards(); savedText();
