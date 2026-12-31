@@ -344,7 +344,7 @@ function visible() {
 const cls = (c) => `${c.h > 0 ? 'some' : ''} ${c.h >= c.q ? 'full' : ''}`;
 const verText = (c) => `${c.card.s ? c.card.s.toUpperCase() + ' ' + c.card.num : 'Edición'}${isFoil(c.card, c.foil) ? ' · foil' : ''}`;
 const markHTML = (c) => (c.q === 1
-  ? `<button class="mark" type="button" data-act="toggle" aria-pressed="${c.h > 0}">${c.h ? '✓ La tengo' : 'No la tengo'}</button>`
+  ? `<button class="mark" type="button" data-act="toggle" aria-pressed="${c.h > 0}">${c.h ? '✓ Owned' : 'Not Owned'}</button>`
   : `<div class="count"><button type="button" data-act="minus" aria-label="Quitar una" ${c.h ? '' : 'disabled'}>−</button><button type="button" data-act="toggle" aria-label="${c.h} de ${c.q}. Marcar o desmarcar todas">${c.h} de ${c.q}</button><button type="button" data-act="plus" aria-label="Agregar una" ${c.h < c.q ? '' : 'disabled'}>+</button></div>`);
 const alsoHTML = (c) => { const l = !isBasic(c.card) && elsewhere[c.o]; return l ? `<span class="also">También en ${esc(l.map((x) => x.name).join(', '))}</span>` : ''; };
 const faceOf = (c) => (c.card.b && flipped.has(c.cid) ? 'back' : 'front');
@@ -390,13 +390,23 @@ function drawCards() {
   reveal();
 }
 const itemOf = (cid) => items(curDeck()).find((c) => c.cid === cid);
-function refresh(cid) {
+/** Brillo al cambiar de estado: reflejo foil y halo (Owned) o reflejo tenue inverso (Not Owned). */
+let fxT;
+function shine(el, fx) {
+  if (!el || !fx || calm()) return;
+  el.classList.add(fx);
+  setTimeout(() => el.classList.remove(fx), 1000);
+}
+function refresh(cid, fx) {
   const deck = curDeck(), c = itemOf(cid), el = $(`[data-cid="${CSS.escape(cid)}"]`, view);
   drawSum();
-  if (!c || !el || (filters.st === 'owned' && !c.h) || (filters.st === 'missing' && c.h >= c.q)) return drawCards();
+  const leaves = c && ((filters.st === 'owned' && !c.h) || (filters.st === 'missing' && c.h >= c.q));
+  if (!c || !el || (leaves && (!fx || calm()))) return drawCards();
+  if (leaves) { clearTimeout(fxT); fxT = setTimeout(() => { if ($('#cards')) drawCards(); }, 900); }   // se va del filtro después del efecto
   const act = document.activeElement?.closest?.('[data-act]')?.dataset.act;
   const had = el.contains(document.activeElement);
   el.outerHTML = cardHTML(c);
+  shine($(`[data-cid="${CSS.escape(cid)}"]`, view), fx);
   if (had && act) $(`[data-cid="${CSS.escape(cid)}"] [data-act="${act}"]`, view)?.focus({ preventScroll: true });
   const g = groupOf(deck, c), span = $(`.group[data-g="${g}"] header span`);
   if (span) span.textContent = groupCount(items(deck).filter((x) => groupOf(deck, x) === g));
@@ -407,7 +417,9 @@ function mark(cid, act) {
   touch(deck, cid, { h });
   const other = elsewhere[c.o];
   if (h > before && other && !isBasic(db[c.sid])) toast(`También la tienes marcada en ${other.map((x) => x.name).join(', ')}.`);
-  refresh(cid);
+  const fx = h > before && (h === c.q || !before) ? 'fx-on' : before && !h ? 'fx-off' : '';
+  refresh(cid, fx);
+  return fx;
 }
 view.addEventListener('click', (e) => {
   const a = e.target.closest('[data-act]'), box = e.target.closest('[data-cid]');
@@ -436,7 +448,7 @@ function drawZoom() {
   const c = itemOf(zoomCid); if (!c) return $('#zoom').close();
   const p = price(c.card, c.foil), q = encodeURIComponent(frontName(c.n));
   const ck = p.url ? 'https://www.cardkingdom.com/' + p.url : `https://www.cardkingdom.com/catalog/search?search=header&filter%5Bname%5D=${q}`;
-  $('#zoomBody').innerHTML = `<div class="in ${cls(c)}" data-cid="${esc(c.cid)}"><img class="big" src="${img(c.card.id, 'large', faceOf(c))}" alt="${esc(shortName(c))}">
+  $('#zoomBody').innerHTML = `<div class="in ${cls(c)}" data-cid="${esc(c.cid)}"><div class="frame"><img class="big" src="${img(c.card.id, 'large', faceOf(c))}" alt="${esc(shortName(c))}"></div>
     <div class="row"><div class="grow"><b>${esc(c.n)}</b><div class="hint">${esc(c.card.sn)} · ${esc(verText(c))}</div></div>${priceHTML(p, c.q)}</div>
     ${alsoHTML(c)}${markHTML(c)}
     <div class="row">${c.card.b ? flipBtn('btn icon', c) : ''}<button class="btn" type="button" data-act="version">Cambiar versión</button><button class="btn push" type="button" data-act="close">Cerrar</button></div>
@@ -449,8 +461,8 @@ $('#zoom').addEventListener('click', (e) => {
   if (act === 'close') return $('#zoom').close();
   if (act === 'version') { $('#zoom').close(); return openVersions(zoomCid); }
   if (act === 'flip') return flipCard(zoomCid, $('#zoomBody')).then(() => refresh(zoomCid));
-  mark(zoomCid, act);
-  drawZoom(); $(`#zoom [data-act="${act}"]`)?.focus();
+  const fx = mark(zoomCid, act);
+  drawZoom(); shine($('#zoomBody > .in'), fx); $(`#zoom [data-act="${act}"]`)?.focus();
 });
 
 /* ---------- Elegir versión ---------- */

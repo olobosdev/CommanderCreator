@@ -160,3 +160,21 @@ dialog::backdrop { background: rgba(0,0,0,.62); }
 .rise { animation: rise .55s cubic-bezier(.22, 1, .36, 1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .pre { opacity: 1; transform: none; } .rise { animation: none; } }
+
+/* Brillo al marcar: Owned (reflejo foil + halo) y Not Owned (reflejo tenue inverso) */
+.frame { position: relative; border-radius: 4.8%/3.5%; }
+.pic::after, .frame::after { content: ""; position: absolute; inset: 0; border-radius: 4.8%/3.5%; pointer-events: none; opacity: 0;
+  background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.15) 44%, rgba(255,255,255,.85) 50%, rgba(170,220,255,.35) 55%, transparent 62%) 130% 0 / 300% 100% no-repeat; }
+.fx-on .pic::after, .fx-on .frame::after { animation: sweep .8s ease-out; }
+.fx-off .pic::after, .fx-off .frame::after { animation: sweep-back .55s ease-in; }
+.card.fx-on, .fx-on .frame { animation: halo .9s ease-out; }
+.card.fx-on .pic img { animation: color-in .6s ease-out; }
+.card.fx-off .pic img { animation: color-in .5s ease-out reverse; }
+.fx-on .mark, .fx-on .count, .fx-on .tick { animation: pop .4s ease-out; }
+.line.fx-on { animation: row-glow .9s ease-out; }
+@keyframes sweep { from { opacity: 1; background-position: 130% 0; } to { opacity: 1; background-position: -30% 0; } }
+@keyframes sweep-back { from { opacity: .35; background-position: -30% 0; } to { opacity: .35; background-position: 130% 0; } }
+@keyframes halo { 0% { box-shadow: 0 0 0 0 rgba(47,207,144,.9); } 40% { box-shadow: 0 0 26px 5px rgba(47,207,144,.6); } 100% { box-shadow: 0 0 34px 16px rgba(47,207,144,0); } }
+@keyframes color-in { from { filter: grayscale(.8); opacity: .72; } to { filter: none; opacity: 1; } }
+@keyframes pop { 40% { transform: scale(1.05); } }
+@keyframes row-glow { from { background: rgba(47,207,144,.35); } to { background: transparent; } }
