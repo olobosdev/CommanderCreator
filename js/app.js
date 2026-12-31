@@ -254,9 +254,11 @@ function renderDeck() {
   elsewhere = ownedElsewhere(state, deckId);
   const list = items(deck), names = cmdCards(deck).map((c) => frontName(c.n)).join(' y ');
   const types = GROUPS.filter(([k]) => list.some((c) => groupOf(deck, c) === k));
-  view.innerHTML = `<section class="hero">${artHTML(deck)}<div class="in"><div><h1>${esc(deck.name)}</h1>${names && names !== deck.name ? `<p class="hint">${esc(names)}</p>` : ''}</div>
+  const all = decksLive();
+  view.innerHTML = `${all.length > 1 ? `<label class="switch"><span>Mazo</span><select class="field" id="deckSel">${all.map((d) => `<option value="${esc(d.id)}" ${d.id === deckId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></label>` : ''}
+    <section class="hero">${artHTML(deck)}<div class="in"><div><h1>${esc(deck.name)}</h1>${names && names !== deck.name ? `<p class="hint">${esc(names)}</p>` : ''}</div>
       <div>${pipsHTML(deck)}</div><div id="sum"></div>
-      <div class="row"><button class="btn primary" id="expBtn" type="button">Exportar</button><button class="btn" id="editBtn" type="button">Editar</button><a class="btn" href="#/lista/${deck.id}">Actualizar lista</a></div></div></section>
+      <div class="row"><button class="btn primary" id="saveBtn" type="button">Guardar</button><button class="btn" id="expBtn" type="button">Exportar</button><button class="btn" id="editBtn" type="button">Editar</button><a class="btn" href="#/lista/${deck.id}">Actualizar lista</a></div><p class="hint" id="savedInfo" role="status"></p></div></section>
     <div id="checks"></div>
     <section class="controls" aria-label="Filtros">
       <input class="field" id="q" type="search" placeholder="Buscar carta o edición" aria-label="Buscar carta o edición" value="${esc(filters.q)}">
@@ -267,7 +269,7 @@ function renderDeck() {
       <div class="row" id="fCol">${['W', 'U', 'B', 'R', 'G', 'C'].map((c, i) => `<button type="button" class="pip ${c}" data-c="${c}" aria-pressed="${filters.colors.has(c)}" aria-label="${['Blanco', 'Azul', 'Negro', 'Rojo', 'Verde', 'Incoloro'][i]}">${c}</button>`).join('')}<span class="hint push" id="shown"></span></div>
     </section><div id="cards"></div>`;
   press($('#fSt'), filters.st); press($('#fView'), ui.view);
-  drawSum(); drawChecks(list); drawCards();
+  drawSum(); drawChecks(list); drawCards(); savedText();
 }
 function drawSum() {
   const t = totals(items(curDeck()));
@@ -354,13 +356,14 @@ view.addEventListener('click', (e) => {
     return;
   }
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'expBtn') openExport();
+  if (b.id === 'saveBtn') saveNow(b);
+  else if (b.id === 'expBtn') openExport();
   else if (b.id === 'editBtn') openEdit();
   else if (b.closest('#fSt')) { filters.st = b.dataset.v; press($('#fSt'), filters.st); drawCards(); }
   else if (b.closest('#fView')) { ui.view = b.dataset.v; store.set(KEYS.ui, ui); press($('#fView'), ui.view); drawCards(); }
   else if (b.closest('#fCol')) { const c = b.dataset.c; filters.colors.has(c) ? filters.colors.delete(c) : filters.colors.add(c); b.setAttribute('aria-pressed', filters.colors.has(c)); drawCards(); }
 });
-view.addEventListener('change', (e) => { if (e.target.id === 'fType') { filters.type = e.target.value; drawCards(); } if (e.target.id === 'fSort') { filters.sort = e.target.value; drawCards(); } });
+view.addEventListener('change', (e) => { if (e.target.id === 'deckSel') return go(`#/mazo/${e.target.value}`); if (e.target.id === 'fType') { filters.type = e.target.value; drawCards(); } if (e.target.id === 'fSort') { filters.sort = e.target.value; drawCards(); } });
 let qT; view.addEventListener('input', (e) => { if (e.target.id === 'q') { clearTimeout(qT); qT = setTimeout(() => { filters.q = e.target.value; if ($('#cards')) drawCards(); }, 130); } });
 
 /* ---------- Vista ampliada ---------- */
@@ -475,7 +478,7 @@ $('#expDown').onclick = () => download(`${slug(curDeck().name)}-${{ missing: 'fa
    Nube (Gist privado)
    ========================================================= */
 let sync = store.get(KEYS.sync, { token: '', gistId: '', last: 0 }), pushT = null, syncing = false, again = false;
-function badge(st, label) { $('#syncDot').className = 'dot ' + st; $('#syncLabel').textContent = label; }
+function badge(st, label) { $('#syncDot').className = 'dot ' + st; $('#syncLabel').textContent = label; savedText(); }
 async function gh(path, opts = {}) {
   const r = await fetch('https://api.github.com' + path, { ...opts, cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${sync.token}`, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.body ? { 'Content-Type': 'application/json' } : {}) } });
   if (!r.ok) throw Object.assign(new Error(r.status === 401 ? 'el token no es válido o venció' : r.status === 403 ? 'el token no tiene permiso gist' : `GitHub respondió ${r.status}`), { status: r.status });
@@ -492,8 +495,26 @@ async function findGist() {
   const g = await gh('/gists', { method: 'POST', body: JSON.stringify({ description: 'CommanderCreator – mazos', public: false, files: { [GIST_FILE]: { content: JSON.stringify(state) } } }) });
   sync.gistId = g.id; return g;
 }
+/** Botón Guardar: los cambios ya se guardan solos; esto lo fuerza y lo confirma. */
+async function saveNow(btn) {
+  const local = store.set(KEYS.state, state);
+  if (!local) return save();
+  if (!sync.token) return toast('Guardado en este dispositivo. Vincula la Nube para verlo en otros.');
+  btn.disabled = true; clearTimeout(pushT);
+  while (syncing) await wait(150);
+  const ok = await syncNow(true);
+  btn.disabled = false;
+  toast(ok ? 'Guardado en este dispositivo y en la nube.' : 'Guardado en este dispositivo, pero no se pudo subir a la nube.');
+}
+function savedText() {
+  const el = $('#savedInfo'); if (!el) return;
+  el.textContent = !sync.token ? 'Los cambios se guardan solos en este dispositivo.'
+    : $('#syncDot').classList.contains('ok') ? 'Los cambios se guardan solos. Nube al día.'
+    : $('#syncDot').classList.contains('err') ? 'Guardado en este dispositivo. No se pudo subir a la nube.' : 'Guardado en este dispositivo. Subiendo a la nube…';
+}
 async function syncNow(quiet) {
   if (!sync.token) return;
+  let ok = false;
   if (syncing) { again = true; return; }
   syncing = true; badge('busy', 'Guardando');
   try {
@@ -503,12 +524,13 @@ async function syncNow(quiet) {
     const before = JSON.stringify(state);
     state = mergeState(state, remote); store.set(KEYS.state, state);
     if (JSON.stringify(mergeState(remote, state)) !== JSON.stringify(mergeState({}, remote))) await gh(`/gists/${sync.gistId}`, { method: 'PATCH', body: content() });
-    sync.last = Date.now(); store.set(KEYS.sync, sync); badge('ok', 'Al día');
+    sync.last = Date.now(); store.set(KEYS.sync, sync); badge('ok', 'Al día'); ok = true;
     if (JSON.stringify(state) !== before && !$('dialog[open]') && !location.hash.startsWith('#/nuevo') && !location.hash.startsWith('#/lista')) route();
     if (!quiet) toast('Mazos sincronizados');
   } catch (e) { badge('err', 'Error'); if (!quiet) toast('No se pudo sincronizar: ' + e.message); }
   syncing = false; syncText();
   if (again) { again = false; schedulePush(); }
+  return ok;
 }
 function schedulePush() { if (!sync.token) return; badge('busy', 'Pendiente'); clearTimeout(pushT); pushT = setTimeout(() => syncNow(true), 1500); }
 function syncText() { $('#syncInfo').textContent = sync.token ? `Vinculado${sync.last ? ' · última sincronización: ' + new Date(sync.last).toLocaleString('es') : ''}` : 'Sin vincular: los mazos solo están en este dispositivo.'; }
@@ -540,6 +562,7 @@ function route() {
   const [, page, id] = location.hash.split('/');
   if (page !== 'mazo') deckId = null;
   $('#newLink').hidden = page === 'nuevo';
+  $('#homeLink').hidden = !page;
   if (page === 'nuevo') renderNew();
   else if (page === 'lista') renderNew(id);
   else if (page === 'mazo') openDeck(id);
