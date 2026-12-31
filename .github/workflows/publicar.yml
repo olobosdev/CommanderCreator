@@ -1,0 +1,63 @@
+name: Publicar web y precios
+
+on:
+  schedule:
+    - cron: "43 10 * * *"    # todos los días, 10:43 UTC (07:43 en Santiago, horario de verano)
+  workflow_dispatch:          # botón "Run workflow"
+  push:
+    branches: [main]
+
+permissions:
+  contents: write             # solo para mantener activa la tarea diaria (último paso)
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Recuperar los últimos precios
+        uses: actions/cache@v4
+        with:
+          path: data
+          key: precios-${{ github.run_id }}
+          restore-keys: precios-
+
+      - name: Actualizar precios de Card Kingdom
+        run: python scripts/update_prices.py
+
+      - name: Preparar la web
+        run: |
+          mkdir _site
+          cp -r index.html sw.js manifest.webmanifest icon.svg icon-*.png apple-touch-icon.png css js _site/
+          if [ -d data ]; then cp -r data _site/; fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+      # GitHub apaga las tareas programadas tras 60 días sin actividad en el repositorio
+      - name: Mantener activa la tarea diaria
+        if: github.event_name == 'schedule'
+        run: |
+          dias=$(( ( $(date +%s) - $(git log -1 --format=%ct) ) / 86400 ))
+          if [ "$dias" -ge 45 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Mantener activa la tarea diaria"
+            git push
+          fi

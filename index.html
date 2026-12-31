@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CommanderCreator</title>
+<meta name="description" content="Mazos de Magic: The Gathering: qué tengo, qué me falta y cuánto cuesta">
+<meta name="theme-color" content="#f2f1ed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15171c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Commander">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#/">CommanderCreator</a>
+  <a class="btn" href="#/nuevo" id="newLink">Nuevo mazo</a>
+  <button class="btn ghost" id="syncBtn" type="button"><span class="dot" id="syncDot"></span><span id="syncLabel">Nube</span></button>
+</header>
+<main id="view"></main>
+
+<dialog id="zoom" aria-label="Carta ampliada"><div id="zoomBody"></div></dialog>
+
+<dialog id="verDlg"><div class="dlg">
+  <div class="dlg-head"><h2 id="verTitle">Elegir versión</h2><button class="btn ghost" type="button" data-close>Cerrar</button></div>
+  <div class="row"><div class="seg" id="verSort"><button type="button" data-v="price" aria-pressed="true">Más baratas</button><button type="button" data-v="new" aria-pressed="false">Más nuevas</button></div>
+  <input class="field grow" id="verQ" type="search" placeholder="Filtrar por edición" aria-label="Filtrar por edición"></div>
+  <div id="verList" class="versions"></div>
+</div></dialog>
+
+<dialog id="editDlg"><form class="dlg" method="dialog" id="editForm">
+  <h2>Editar mazo</h2>
+  <div id="editFields"></div>
+  <div class="row"><button class="btn primary" type="submit" value="save">Guardar</button><button class="btn" type="submit" value="close" formnovalidate>Cancelar</button>
+  <button class="btn danger push" type="button" id="delDeck">Eliminar mazo</button></div>
+</form></dialog>
+
+<dialog id="expDlg"><div class="dlg">
+  <div class="dlg-head"><h2>Exportar lista</h2><button class="btn ghost" type="button" data-close>Cerrar</button></div>
+  <div class="row"><div class="seg" id="expWhat"><button type="button" data-v="missing" aria-pressed="true">Faltan</button><button type="button" data-v="owned" aria-pressed="false">Tengo</button><button type="button" data-v="all" aria-pressed="false">Todo</button></div>
+  <div class="seg" id="expFmt"><button type="button" data-v="moxfield" aria-pressed="true">Moxfield</button><button type="button" data-v="plain" aria-pressed="false">Solo nombres</button><button type="button" data-v="ck" aria-pressed="false">Card Kingdom</button></div></div>
+  <textarea class="field mono" id="expText" readonly rows="12" aria-label="Lista exportada"></textarea>
+  <p class="hint" id="expInfo"></p>
+  <div class="row"><button class="btn primary" type="button" id="expCopy">Copiar</button><button class="btn" type="button" id="expDown">Descargar .txt</button>
+  <a class="btn" id="expCk" href="https://www.cardkingdom.com/builder" target="_blank" rel="noopener">Abrir el constructor de Card Kingdom</a></div>
+</div></dialog>
+
+<dialog id="syncDlg"><div class="dlg">
+  <div class="dlg-head"><h2>Nube y respaldo</h2><button class="btn ghost" type="button" data-close>Cerrar</button></div>
+  <p class="hint">Tus mazos siempre quedan guardados en este dispositivo. Con tu token de GitHub también se guardan en un Gist privado y se comparten entre dispositivos.</p>
+  <div id="marToken" hidden><p class="hint">Encontré el token que ya usas en la web de Marvel en este dispositivo.</p><button class="btn primary" type="button" id="useMar">Usar el mismo token</button></div>
+  <label class="lab">Token de GitHub (permiso gist)<input class="field" id="tokenInput" type="password" autocomplete="off" placeholder="ghp_…"></label>
+  <p class="hint" id="syncInfo"></p>
+  <div class="row"><button class="btn primary" type="button" id="saveSync">Guardar y sincronizar</button><button class="btn" type="button" id="syncNow">Sincronizar ahora</button><button class="btn danger" type="button" id="unlink">Desvincular</button></div>
+  <hr>
+  <p class="hint">Respaldo manual en un archivo:</p>
+  <div class="row"><button class="btn" type="button" id="bkExport">Descargar respaldo</button><button class="btn" type="button" id="bkImport">Restaurar respaldo</button><input type="file" id="bkFile" accept=".json,application/json" hidden></div>
+  <p class="hint" id="priceInfo"></p>
+</div></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
