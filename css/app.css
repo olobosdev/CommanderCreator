@@ -102,10 +102,11 @@ button.pip[aria-pressed=true] { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0
 .pic img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 4.8%/3.5%; }
 .card:not(.some) .pic img { filter: grayscale(.8); opacity: .72; }
 .tag { position: absolute; left: 6px; top: 6px; background: rgba(0,0,0,.76); color: #fff; font: 700 12px/1 ui-monospace, Menlo, monospace; padding: 5px 7px; border-radius: 7px; pointer-events: none; }
-.flip { position: absolute; right: 8px; bottom: 8px; width: 40px; height: 40px; padding: 0; border: 2px solid #6b2fa0; border-radius: 9px; background: #fff; color: #6b2fa0; cursor: pointer; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.flip { position: absolute; right: 8px; bottom: 8px; width: 30px; height: 30px; padding: 0; border: 1.5px solid rgba(107,47,160,.75); border-radius: 7px; background: rgba(255,255,255,.62); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); color: #5a2389; cursor: pointer; display: grid; place-items: center; }
+.flip::after { content: ""; position: absolute; inset: -8px; } /* zona táctil más grande que el cuadro */
 .flip:hover, .btn.icon:hover { background: #6b2fa0; color: #fff; border-color: #6b2fa0; }
 .flip svg, .btn.icon svg { width: 22px; height: 22px; display: block; }
-.btn.icon { padding: 0; width: 44px; border: 2px solid #6b2fa0; background: #fff; color: #6b2fa0; }
+.btn.icon { padding: 0; width: 44px; border: 1.5px solid rgba(107,47,160,.75); background: rgba(255,255,255,.62); color: #5a2389; }
 .info { padding: 9px 10px 10px; display: flex; flex-direction: column; gap: 5px; flex: 1; }
 .info h3 { font-size: 14px; line-height: 1.25; }
 .ver { all: unset; cursor: pointer; font-size: 12px; color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
