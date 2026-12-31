@@ -178,3 +178,15 @@ dialog::backdrop { background: rgba(0,0,0,.62); }
 @keyframes color-in { from { filter: grayscale(.8); opacity: .72; } to { filter: none; opacity: 1; } }
 @keyframes pop { 40% { transform: scale(1.05); } }
 @keyframes row-glow { from { background: rgba(47,207,144,.35); } to { background: transparent; } }
+
+/* Foil: arcoíris y destello en movimiento sobre la imagen (se mueve con transform para no recargar el equipo) */
+.pic, .frame { isolation: isolate; }
+.foil { position: absolute; inset: 0; border-radius: 4.8%/3.5%; overflow: hidden; pointer-events: none; mix-blend-mode: color-dodge; opacity: .95; transition: opacity .15s; }
+.foil::before, .foil::after { content: ""; position: absolute; inset: -75%; }
+.foil::before { background: linear-gradient(115deg, transparent 12%, rgba(0,140,165,.62) 28%, rgba(170,30,140,.62) 40%, rgba(170,150,50,.6) 52%, rgba(40,165,100,.6) 64%, rgba(75,85,175,.62) 76%, transparent 90%); animation: foil-hue 5.5s ease-in-out infinite alternate; }
+.foil::after { background: radial-gradient(circle at 50% 50%, rgba(190,190,190,.55), transparent 20%); animation: foil-glare 4.3s ease-in-out infinite alternate; }
+.card:not(.some) .foil { opacity: .4; }
+.turning .foil { opacity: 0; }
+@keyframes foil-hue { from { transform: translate(-20%, -12%); } to { transform: translate(20%, 12%); } }
+@keyframes foil-glare { from { transform: translate(-22%, -20%); opacity: .5; } to { transform: translate(22%, 20%); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .foil::before, .foil::after { animation: none; } }

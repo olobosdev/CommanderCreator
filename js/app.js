@@ -363,21 +363,23 @@ async function flipCard(cid, root) {
   await Promise.race([pre.decode().catch(() => {}), wait(1500)]);
   const p = 'perspective(900px) ', back = faceOf(c) === 'back', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const turn = (from, to, easing) => (still ? null : pic.animate([{ transform: `${p}rotateY(${from}deg)` }, { transform: `${p}rotateY(${to}deg)` }], { duration: 230, easing, fill: 'forwards' }).finished.catch(() => {}));
+  const box = pic.closest('.pic, .frame'); box?.classList.add('turning');
   await turn(0, back ? 90 : -90, 'ease-in');
   pic.src = src; pic.alt = shortName(c);
   const h = $('h3', root); if (h) h.textContent = shortName(c);
   const b = $('[data-act=flip]', root); if (b) { b.title = flipLabel(c); b.setAttribute('aria-label', flipLabel(c)); }
   await turn(back ? -90 : 90, 0, 'ease-out');
-  pic.getAnimations().forEach((a) => a.cancel());
+  pic.getAnimations().forEach((a) => a.cancel()); box?.classList.remove('turning');
   turning.delete(cid);
 }
+const foilHTML = (c) => (isFoil(c.card, c.foil) ? '<i class="foil" aria-hidden="true"></i>' : '');
 function cardHTML(c) {
   if (ui.view === 'list') {
     return `<div class="line ${cls(c)}" data-cid="${esc(c.cid)}"><button class="tick" type="button" data-act="toggle" aria-pressed="${c.h >= c.q}" aria-label="${esc(c.n)}: ${c.h} de ${c.q}">${c.q > 1 ? `${c.h}/${c.q}` : c.h ? '✓' : ''}</button>
       <div><button class="nm" type="button" data-act="zoom">${c.q > 1 ? c.q + ' ' : ''}${esc(frontName(c.n))}</button><button class="ver" type="button" data-act="version">${esc(verText(c))}</button> ${alsoHTML(c)}</div>${priceHTML(price(c.card, c.foil))}</div>`;
   }
   return `<article class="card ${cls(c)}" data-cid="${esc(c.cid)}"><div class="pic"><button type="button" data-act="zoom" aria-label="Ampliar ${esc(c.n)}"><img src="${img(c.card.id, 'normal', faceOf(c))}" alt="${esc(shortName(c))}" loading="lazy"></button>
-      ${c.q > 1 ? `<span class="tag">×${c.q}</span>` : ''}${c.card.b ? flipBtn('flip', c) : ''}</div>
+      ${foilHTML(c)}${c.q > 1 ? `<span class="tag">×${c.q}</span>` : ''}${c.card.b ? flipBtn('flip', c) : ''}</div>
     <div class="info"><h3>${esc(shortName(c))}</h3><div><button class="ver" type="button" data-act="version" title="${esc(c.card.sn)}: cambiar versión">${esc(verText(c))}</button></div>${priceHTML(price(c.card, c.foil), c.q)}${alsoHTML(c)}${markHTML(c)}</div></article>`;
 }
 function groupCount(list) { const h = list.reduce((s, c) => s + c.h, 0), q = list.reduce((s, c) => s + c.q, 0); return `${h} de ${q}`; }
@@ -448,7 +450,7 @@ function drawZoom() {
   const c = itemOf(zoomCid); if (!c) return $('#zoom').close();
   const p = price(c.card, c.foil), q = encodeURIComponent(frontName(c.n));
   const ck = p.url ? 'https://www.cardkingdom.com/' + p.url : `https://www.cardkingdom.com/catalog/search?search=header&filter%5Bname%5D=${q}`;
-  $('#zoomBody').innerHTML = `<div class="in ${cls(c)}" data-cid="${esc(c.cid)}"><div class="frame"><img class="big" src="${img(c.card.id, 'large', faceOf(c))}" alt="${esc(shortName(c))}"></div>
+  $('#zoomBody').innerHTML = `<div class="in ${cls(c)}" data-cid="${esc(c.cid)}"><div class="frame"><img class="big" src="${img(c.card.id, 'large', faceOf(c))}" alt="${esc(shortName(c))}">${foilHTML(c)}</div>
     <div class="row"><div class="grow"><b>${esc(c.n)}</b><div class="hint">${esc(c.card.sn)} · ${esc(verText(c))}</div></div>${priceHTML(p, c.q)}</div>
     ${alsoHTML(c)}${markHTML(c)}
     <div class="row">${c.card.b ? flipBtn('btn icon', c) : ''}<button class="btn" type="button" data-act="version">Cambiar versión</button><button class="btn push" type="button" data-act="close">Cerrar</button></div>
