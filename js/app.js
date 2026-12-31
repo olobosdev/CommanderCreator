@@ -11,6 +11,7 @@ const API = 'https://api.scryfall.com';
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const view = $('#view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 const usd = (n) => (n == null ? '–' : '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -26,6 +27,31 @@ function download(name, text, type = 'text/plain') {
 }
 const slug = (s) => norm(s).replace(/[ /]+/g, '-') || 'mazo';
 const press = (box, v) => $$('button', box).forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+
+/* ---------- Transiciones ----------
+   Al entrar a una pantalla, cada bloque aparece y sube suavemente cuando llega a la vista (también al hacer scroll).
+   "seen" recuerda cuándo empezó cada uno: si la pantalla se vuelve a dibujar, la animación sigue donde iba. */
+const RISE = 550, seen = new Map();
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const rise = (el, t) => { el.classList.remove('pre'); el.classList.add('rise'); el.style.animationDelay = `${t - performance.now()}ms`; };
+const io = 'IntersectionObserver' in window && new IntersectionObserver((list) => {
+  list.filter((e) => e.isIntersecting).forEach(({ target: el }, i) => {
+    io.unobserve(el);
+    const t = performance.now() + Math.min(i * 45, 450);
+    seen.set(el.riseKey, t); rise(el, t);
+  });
+}, { rootMargin: '0px 0px -3% 0px' });
+function reveal() {
+  if (!io || calm()) return;
+  io.disconnect();
+  $$('.home-head, .deck, .empty, .form > h1, .box, .notice, .switch, .hero, .controls, .group > header, [data-cid]', view).forEach((el, i) => {
+    const key = (el.riseKey ||= el.dataset.cid || el.getAttribute('href') || (el.parentNode.dataset.g ? 'g:' + el.parentNode.dataset.g : `${el.className}:${i}`));
+    const t = seen.get(key);
+    if (t == null) { el.classList.add('pre'); io.observe(el); }
+    else if (performance.now() - t < RISE) rise(el, t);
+  });
+}
+document.addEventListener('animationend', (e) => { if (e.animationName === 'rise') { e.target.classList.remove('rise'); e.target.style.animationDelay = ''; } });
 
 /* ---------- Estado ---------- */
 let state = mergeState({ decks: {} }, store.get(KEYS.state, { decks: {} }));
@@ -114,21 +140,23 @@ const pipsHTML = (deck) => { const l = cmdCards(deck); if (!l.length) return '';
 /* =========================================================
    Vista: mis mazos
    ========================================================= */
-const view = $('#view');
+let homeHTML = '';
 function renderHome() {
   document.title = 'CommanderCreator';
   const list = decksLive();
   if (!list.length) {
     view.innerHTML = `<div class="empty"><h2>Aún no tienes mazos</h2><p>Pega una lista de Moxfield, Arena u otra app y marca las cartas que ya tienes.</p><a class="btn primary" href="#/nuevo">Crear el primer mazo</a></div>`;
-    return;
+    return reveal();
   }
-  view.innerHTML = `<div class="home-head"><h1>Mis mazos</h1></div><div class="decks">${list.map((d) => {
+  const html = `<div class="home-head"><h1>Mis mazos</h1></div><div class="decks">${list.map((d) => {
     const t = totals(items(d)), names = cmdCards(d).map((c) => frontName(c.n)).join(' y ');
     return `<a class="deck" href="#/mazo/${d.id}">${artHTML(d)}<div class="in"><h2>${esc(d.name)}</h2>
       <div class="split"><span>${esc(names && names !== d.name ? names : `${t.q} cartas`)}</span>${pipsHTML(d)}</div>
       <div class="meter"><i style="width:${t.q ? (t.h / t.q) * 100 : 0}%"></i></div>
       <div class="split"><span><b>${t.h}</b> de ${t.q}</span><span>Faltan <b>${usd(t.miss)}</b></span></div></div></a>`;
   }).join('')}</div>`;
+  if (html === homeHTML && $('.decks', view)) return;
+  view.innerHTML = homeHTML = html; reveal();
 }
 
 /* =========================================================
@@ -187,6 +215,7 @@ function renderNew(deckId) {
       <p class="hint">Formatos: Moxfield, Arena, MTGO, ManaBox, Archidekt, MTGGoldfish, TappedOut, CSV y texto simple.</p>
       <div class="row"><button class="btn primary" id="analyze" type="button">Leer lista</button><button class="btn" id="pickFile" type="button">Abrir archivo</button><input type="file" id="deckFile" accept=".txt,.csv,.dek,.dec,.mwdeck,text/*" hidden></div>
     </div><div id="step2" class="form"></div></div>`;
+  reveal();
   $('#pickFile').onclick = () => $('#deckFile').click();
   $('#deckFile').onchange = async (e) => { const f = e.target.files[0]; if (f) { $('#deckText').value = await f.text(); analyze(); } e.target.value = ''; };
   $('#analyze').onclick = () => analyze();
@@ -225,6 +254,7 @@ function renderNew(deckId) {
       state.decks[id] = { id, name: cur.name.trim() || 'Mazo sin nombre', cmd: cur.sel, created: deck?.created || t, t, cards };
       save(); go(`#/mazo/${id}`);
     };
+    reveal();
     out.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
@@ -246,7 +276,14 @@ async function openDeck(id) {
   renderDeck();
   try { if (await ensureCards(deck) && deckId === id) renderDeck(); } catch { toast('Sin conexión con Scryfall: se muestran los datos guardados.'); }
   await loadPrices(live(state.decks[id] || deck).map((c) => c.sid));
-  if (deckId === id) renderDeck();
+  if (deckId === id) updatePrices();
+}
+/** Actualiza los precios sin volver a dibujar las cartas. */
+function updatePrices() {
+  drawSum();
+  if (filters.sort === 'desc' || filters.sort === 'asc') return drawCards();
+  const by = new Map(items(curDeck()).map((c) => [c.cid, c]));
+  $$('[data-cid]', view).forEach((el) => { const c = by.get(el.dataset.cid), p = $('.price', el); if (c && p) p.outerHTML = priceHTML(price(c.card, c.foil), ui.view === 'list' ? 1 : c.q); });
 }
 
 function renderDeck() {
@@ -308,13 +345,35 @@ const markHTML = (c) => (c.q === 1
 const alsoHTML = (c) => { const l = !isBasic(c.card) && elsewhere[c.o]; return l ? `<span class="also">También en ${esc(l.map((x) => x.name).join(', '))}</span>` : ''; };
 const faceOf = (c) => (c.card.b && flipped.has(c.cid) ? 'back' : 'front');
 const shortName = (c) => (faceOf(c) === 'back' ? c.n.split(' // ')[1] : frontName(c.n));
+const FLIP_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18" stroke-dasharray="2.5 3"/><path d="M8.5 6.5 3 17.5h5.5z" fill="currentColor"/><path d="M15.5 6.5 21 17.5h-5.5z"/></svg>';
+const flipLabel = (c) => (faceOf(c) === 'back' ? 'Ver el frente' : 'Ver el reverso');
+const flipBtn = (cl, c) => `<button class="${cl}" type="button" data-act="flip" aria-label="${flipLabel(c)}" title="${flipLabel(c)}">${FLIP_ICON}</button>`;
+/** Gira la carta en 3D: a mitad de giro, cuando queda de canto, cambia la imagen. */
+const turning = new Set();
+async function flipCard(cid, root) {
+  const pic = $('img', root); if (!pic || turning.has(cid)) return;
+  turning.add(cid);
+  flipped.has(cid) ? flipped.delete(cid) : flipped.add(cid);
+  const c = itemOf(cid), big = pic.classList.contains('big'), src = img(c.card.id, big ? 'large' : 'normal', faceOf(c));
+  const pre = new Image(); pre.src = src;
+  await Promise.race([pre.decode().catch(() => {}), wait(1500)]);
+  const p = 'perspective(900px) ', back = faceOf(c) === 'back', still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const turn = (from, to, easing) => (still ? null : pic.animate([{ transform: `${p}rotateY(${from}deg)` }, { transform: `${p}rotateY(${to}deg)` }], { duration: 230, easing, fill: 'forwards' }).finished.catch(() => {}));
+  await turn(0, back ? 90 : -90, 'ease-in');
+  pic.src = src; pic.alt = shortName(c);
+  const h = $('h3', root); if (h) h.textContent = shortName(c);
+  const b = $('[data-act=flip]', root); if (b) { b.title = flipLabel(c); b.setAttribute('aria-label', flipLabel(c)); }
+  await turn(back ? -90 : 90, 0, 'ease-out');
+  pic.getAnimations().forEach((a) => a.cancel());
+  turning.delete(cid);
+}
 function cardHTML(c) {
   if (ui.view === 'list') {
     return `<div class="line ${cls(c)}" data-cid="${esc(c.cid)}"><button class="tick" type="button" data-act="toggle" aria-pressed="${c.h >= c.q}" aria-label="${esc(c.n)}: ${c.h} de ${c.q}">${c.q > 1 ? `${c.h}/${c.q}` : c.h ? '✓' : ''}</button>
       <div><button class="nm" type="button" data-act="zoom">${c.q > 1 ? c.q + ' ' : ''}${esc(frontName(c.n))}</button><button class="ver" type="button" data-act="version">${esc(verText(c))}</button> ${alsoHTML(c)}</div>${priceHTML(price(c.card, c.foil))}</div>`;
   }
   return `<article class="card ${cls(c)}" data-cid="${esc(c.cid)}"><div class="pic"><button type="button" data-act="zoom" aria-label="Ampliar ${esc(c.n)}"><img src="${img(c.card.id, 'normal', faceOf(c))}" alt="${esc(shortName(c))}" loading="lazy"></button>
-      ${c.q > 1 ? `<span class="tag">×${c.q}</span>` : ''}${c.card.b ? '<button class="flip" type="button" data-act="flip">Girar</button>' : ''}</div>
+      ${c.q > 1 ? `<span class="tag">×${c.q}</span>` : ''}${c.card.b ? flipBtn('flip', c) : ''}</div>
     <div class="info"><h3>${esc(shortName(c))}</h3><div><button class="ver" type="button" data-act="version" title="${esc(c.card.sn)}: cambiar versión">${esc(verText(c))}</button></div>${priceHTML(price(c.card, c.foil), c.q)}${alsoHTML(c)}${markHTML(c)}</div></article>`;
 }
 function groupCount(list) { const h = list.reduce((s, c) => s + c.h, 0), q = list.reduce((s, c) => s + c.q, 0); return `${h} de ${q}`; }
@@ -324,6 +383,7 @@ function drawCards() {
   const groups = filters.sort === 'type' ? GROUPS.map(([k, n]) => [k, n, list.filter((c) => groupOf(deck, c) === k)]).filter((g) => g[2].length) : [['all', '', list]];
   $('#cards').innerHTML = list.length ? groups.map(([k, n, l]) => `<section class="group" data-g="${k}">${n ? `<header><h2>${n}</h2><span>${groupCount(items(deck).filter((c) => groupOf(deck, c) === k))}</span></header>` : ''}<div class="${wrap}">${l.map(cardHTML).join('')}</div></section>`).join('')
     : '<div class="empty">Ninguna carta coincide con esos filtros.</div>';
+  reveal();
 }
 const itemOf = (cid) => items(curDeck()).find((c) => c.cid === cid);
 function refresh(cid) {
@@ -351,7 +411,7 @@ view.addEventListener('click', (e) => {
     const cid = box.dataset.cid, act = a.dataset.act;
     if (act === 'zoom') openZoom(cid);
     else if (act === 'version') openVersions(cid);
-    else if (act === 'flip') { flipped.has(cid) ? flipped.delete(cid) : flipped.add(cid); refresh(cid); }
+    else if (act === 'flip') flipCard(cid, box);
     else mark(cid, act);
     return;
   }
@@ -375,7 +435,7 @@ function drawZoom() {
   $('#zoomBody').innerHTML = `<div class="in ${cls(c)}" data-cid="${esc(c.cid)}"><img class="big" src="${img(c.card.id, 'large', faceOf(c))}" alt="${esc(shortName(c))}">
     <div class="row"><div class="grow"><b>${esc(c.n)}</b><div class="hint">${esc(c.card.sn)} · ${esc(verText(c))}</div></div>${priceHTML(p, c.q)}</div>
     ${alsoHTML(c)}${markHTML(c)}
-    <div class="row">${c.card.b ? '<button class="btn" type="button" data-act="flip">Girar</button>' : ''}<button class="btn" type="button" data-act="version">Cambiar versión</button><button class="btn push" type="button" data-act="close">Cerrar</button></div>
+    <div class="row">${c.card.b ? flipBtn('btn icon', c) : ''}<button class="btn" type="button" data-act="version">Cambiar versión</button><button class="btn push" type="button" data-act="close">Cerrar</button></div>
     <div class="links"><a href="${esc(ck)}" target="_blank" rel="noopener">Card Kingdom</a><a href="https://moxfield.com/search?q=${q}" target="_blank" rel="noopener">Moxfield</a><a href="https://scryfall.com/card/${esc(c.card.s)}/${encodeURIComponent(c.card.num)}" target="_blank" rel="noopener">Scryfall</a></div></div>`;
 }
 function openZoom(cid) { zoomCid = cid; drawZoom(); $('#zoom').showModal(); }
@@ -384,7 +444,8 @@ $('#zoom').addEventListener('click', (e) => {
   const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
   if (act === 'close') return $('#zoom').close();
   if (act === 'version') { $('#zoom').close(); return openVersions(zoomCid); }
-  if (act === 'flip') { flipped.has(zoomCid) ? flipped.delete(zoomCid) : flipped.add(zoomCid); refresh(zoomCid); } else mark(zoomCid, act);
+  if (act === 'flip') return flipCard(zoomCid, $('#zoomBody')).then(() => refresh(zoomCid));
+  mark(zoomCid, act);
   drawZoom(); $(`#zoom [data-act="${act}"]`)?.focus();
 });
 
@@ -525,7 +586,7 @@ async function syncNow(quiet) {
     state = mergeState(state, remote); store.set(KEYS.state, state);
     if (JSON.stringify(mergeState(remote, state)) !== JSON.stringify(mergeState({}, remote))) await gh(`/gists/${sync.gistId}`, { method: 'PATCH', body: content() });
     sync.last = Date.now(); store.set(KEYS.sync, sync); badge('ok', 'Al día'); ok = true;
-    if (JSON.stringify(state) !== before && !$('dialog[open]') && !location.hash.startsWith('#/nuevo') && !location.hash.startsWith('#/lista')) route();
+    if (JSON.stringify(state) !== before && !$('dialog[open]') && !location.hash.startsWith('#/nuevo') && !location.hash.startsWith('#/lista')) show();
     if (!quiet) toast('Mazos sincronizados');
   } catch (e) { badge('err', 'Error'); if (!quiet) toast('No se pudo sincronizar: ' + e.message); }
   syncing = false; syncText();
@@ -558,7 +619,19 @@ $('#bkFile').onchange = async (e) => {
    Navegación e inicio
    ========================================================= */
 function go(h) { if (location.hash === h) route(); else location.hash = h; }
-function route() {
+let turn = 0;
+/** Cambia de pantalla: la actual se desvanece y la nueva sube desde abajo. */
+async function route() {
+  const me = ++turn;
+  if (view.firstChild && !calm()) {
+    const out = view.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out', fill: 'forwards' });
+    await out.finished.catch(() => {});
+    if (me !== turn) return;
+    view.innerHTML = ''; out.cancel();
+  }
+  seen.clear(); window.scrollTo(0, 0); show();
+}
+function show() {
   const [, page, id] = location.hash.split('/');
   if (page !== 'mazo') deckId = null;
   $('#newLink').hidden = page === 'nuevo';
@@ -574,7 +647,7 @@ async function homeData() {
   await loadPrices([...ids]);
   if (!location.hash || location.hash === '#/' || location.hash === '#') renderHome();
 }
-window.addEventListener('hashchange', () => { $$('dialog[open]').forEach((d) => d.close()); window.scrollTo(0, 0); route(); });
+window.addEventListener('hashchange', () => { $$('dialog[open]').forEach((d) => d.close()); route(); });
 document.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) e.target.closest('dialog').close(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(true); });
 window.addEventListener('storage', (e) => { if (e.key === KEYS.state) { state = mergeState(state, store.get(KEYS.state, { decks: {} })); if (!$('dialog[open]') && deckId) renderDeck(); } });
